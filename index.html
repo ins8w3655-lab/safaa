@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>صفاء — تحسين الفيديو بالذكاء الاصطناعي</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d1220;--card:#171f33;--tx:#eef1f8;--mut:#9aa6c0;--ac:#ffb547}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.7 'IBM Plex Sans Arabic',sans-serif;padding:16px;max-width:680px;margin-inline:auto}
+h1{font-size:1.7rem;margin:8px 0}p{color:var(--mut);margin:4px 0 14px}
+section{background:var(--card);border-radius:14px;padding:14px;margin-bottom:14px}
+label{display:block;margin:10px 0}input[type=range],select,input[type=file],progress{width:100%;accent-color:var(--ac)}
+select{padding:10px;background:var(--bg);color:var(--tx);border:1px solid #34405e;border-radius:8px}
+button,.btn{display:block;width:100%;padding:13px;margin-top:8px;border:0;border-radius:10px;background:var(--ac);color:#17120a;font:600 1rem inherit;text-align:center;text-decoration:none}
+button.alt{background:#2b3652;color:var(--tx)}button:disabled{opacity:.4}[hidden]{display:none!important}
+video,canvas.view{width:100%;max-height:65vh;object-fit:contain;background:#000}
+#cmp{position:relative;direction:ltr;background:#000}#cmp video{display:block;height:60vh}#cmp #after{position:absolute;inset:0}
+</style></head><body>
+<h1>صفاء</h1><p>تحسين الفيديو داخل جوالك. ملفك ما يترفع لأي سيرفر. الإنترنت يلزم فقط لتحميل البرنامج ونموذج الذكاء.</p>
+<section><label>اختر فيديو (MP4 أو MOV أو WebM)<input type="file" id="file" accept="video/*"></label>
+<video id="src" controls playsinline muted></video><p id="info"></p></section>
+<section id="opts">
+<label>قوة الذكاء الاصطناعي <input type="range" id="ai" max="1" step=".05" value=".8"></label>
+<label>تقليل التشويش والوميض <input type="range" id="nr" max=".7" step=".05" value=".25"></label>
+<label>إبراز التفاصيل <input type="range" id="det" max="1" step=".05" value=".2"></label>
+<label>الحدة <input type="range" id="sh" max="1" step=".05" value=".15"></label>
+<label>الإضاءة <input type="range" id="br" min=".7" max="1.3" step=".01" value="1"></label>
+<label>التباين <input type="range" id="co" min=".7" max="1.3" step=".01" value="1.03"></label>
+<label>تشبع الألوان <input type="range" id="sa" min=".7" max="1.3" step=".01" value="1.02"></label>
+<label>دقة التصدير<select id="res"><option value="0">الأصلية</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">4K</option></select></label>
+<label>دقة مدخل الذكاء<select id="work"><option value="360">سريع (360p)</option><option value="540" selected>متوازن (540p)</option><option value="0">كامل (أبطأ وأثقل على الذاكرة)</option></select></label>
+<label>الإطارات<select id="fps"><option value="0">نفس الأصل</option><option>50</option><option>30</option><option>24</option></select></label>
+<label>الصيغة<select id="fmt"><option value="mp4">MP4</option><option value="webm">WebM</option></select></label>
+<label>معدل البت (ميجابت) <output id="bo">12</output><input type="range" id="mb" min="3" max="45" value="12" oninput="bo.value=this.value"></label>
+<button class="alt" id="test" disabled>جرّب على اللقطة الحالية</button>
+<canvas class="view" id="o" hidden></canvas>
+<button id="go" disabled>حسّن الفيديو</button></section>
+<section id="run" hidden><div id="stage"></div><progress id="bar" max="1" value="0"></progress><p id="stat"></p><button class="alt" id="stop">إلغاء</button></section>
+<section id="done" hidden><div id="cmp"><video id="before" playsinline muted></video><video id="after" playsinline></video></div>
+<label>المقارنة: يسار الخط الأصلي، ويمينه المحسّن<input type="range" id="split" value="50" dir="ltr"></label>
+<button id="play">تشغيل / إيقاف</button><button class="alt" id="full">ملء الشاشة</button>
+<a class="btn" id="dl">تحميل الفيديو</a><button class="alt" id="wipe">حذف الملف المؤقت</button></section>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@upscalerjs/esrgan-slim@1.0.0/dist/umd/2x.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/upscaler@1.0.0-beta.19/dist/browser/umd/upscaler.min.js"></script>
+<script type="module">
+import * as M from 'https://cdn.jsdelivr.net/npm/mediabunny@1.45.0/+esm';
+const $=id=>document.getElementById(id), v=id=>+$(id).value;
+const cv=()=>document.createElement('canvas');
+const s=cv(), a=cv(), x=cv(), b=cv(), o=$('o');
+const sc=s.getContext('2d',{willReadFrequently:true}), oc=o.getContext('2d',{willReadFrequently:true}), bc=b.getContext('2d',{willReadFrequently:true});
+let file, up, prev, conv, abort, url, busy=false;
+const size=(c,w,h)=>{if(c.width!==w||c.height!==h){c.width=w;c.height=h}};
+const even=n=>Math.round(n/2)*2;
+const outSize=(w,h)=>{const k=v('res')?v('res')/Math.min(w,h):1;return[even(w*k),even(h*k)]};
+const fail=e=>{$('run').hidden=false;$('stage').textContent='ما اكتملت المعالجة. ملفك الأصلي سليم.';$('stat').textContent=String(e.message||e)+' — جرّب دقة أقل أو الوضع السريع.'};
+const lock=on=>{busy=on;$('go').disabled=$('test').disabled=$('file').disabled=on};
+
+function unsharp(r,amt){
+  if(!amt)return; const W=o.width,H=o.height; size(b,W,H);
+  bc.filter=`blur(${r}px)`; bc.drawImage(o,0,0);
+  const I=oc.getImageData(0,0,W,H), d=I.data, l=bc.getImageData(0,0,W,H).data;
+  for(let i=0;i<d.length;i+=4)for(let j=i;j<i+3;j++){const e=(d[j]-l[j])*amt;d[j]+=e>20?20:e<-20?-20:e}
+  oc.putImageData(I,0,0);
+}
+async function enhance(draw,w,h){
+  size(s,w,h); draw(sc,w,h);
+  const n=v('nr');
+  if(n){const I=sc.getImageData(0,0,w,h),d=I.data;
+    if(prev&&prev.length===d.length)for(let i=0;i<d.length;i+=4){
+      if(Math.abs(d[i]-prev[i])+Math.abs(d[i+1]-prev[i+1])+Math.abs(d[i+2]-prev[i+2])<30)
+        for(let j=i;j<i+3;j++)d[j]+=(prev[j]-d[j])*n}
+    sc.putImageData(I,0,0); prev=d}
+  const [W,H]=outSize(w,h); size(o,W,H);
+  oc.imageSmoothingQuality='high';
+  oc.filter=`brightness(${v('br')}) contrast(${v('co')}) saturate(${v('sa')})`;
+  oc.drawImage(s,0,0,W,H);
+  if(v('ai')){
+    if(!up){tf.env().set('WEBGL_DELETE_TEXTURE_THRESHOLD',0);up=new Upscaler({model:ESRGANSlim2x})}
+    const k=v('work')?Math.min(1,v('work')/Math.min(w,h)):1;
+    size(a,even(w*k),even(h*k)); a.getContext('2d').drawImage(s,0,0,a.width,a.height);
+    const t=await up.upscale(a,{output:'tensor',patchSize:64,padding:4,awaitNextFrame:true,signal:abort.signal});
+    const p=tf.tidy(()=>t.clipByValue(0,255).toInt()); t.dispose();
+    size(x,p.shape[1],p.shape[0]); await tf.browser.toPixels(p,x); p.dispose();
+    oc.globalAlpha=v('ai'); oc.drawImage(x,0,0,W,H); oc.globalAlpha=1;
+  }
+  oc.filter='none'; unsharp(3,v('det')); unsharp(1,v('sh'));
+  return o;
+}
+
+$('file').onchange=async e=>{
+  file=e.target.files[0]; if(!file)return;
+  $('src').src=$('before').src=URL.createObjectURL(file); $('done').hidden=$('run').hidden=true; lock(true); $('file').disabled=false;
+  try{
+    const input=new M.Input({formats:M.ALL_FORMATS,source:new M.BlobSource(file)});
+    const t=await input.getPrimaryVideoTrack(); if(!t)throw Error('ما فيه مسار فيديو');
+    if(!await t.canDecode())throw Error('متصفحك ما يقدر يفك ترميز هذا الفيديو');
+    const st=await t.computePacketStats(), codec=(await t.getCodec?.())??t.codec;
+    const w=(await t.getDisplayWidth?.())??t.displayWidth, h=(await t.getDisplayHeight?.())??t.displayHeight;
+    file.fps=st.averagePacketRate; file.frames=st.packetCount; file.sec=await input.computeDuration();
+    $('info').textContent=`${w}×${h}، ${file.fps.toFixed(2)} إطار/ث، ${file.sec.toFixed(1)} ثانية، ${(file.size/1048576).toFixed(1)} م.ب، ${codec}`;
+    for(const p of $('fps').options)p.disabled=+p.value>file.fps+1;
+    $('fps').value=0; lock(false);
+  }catch(err){fail(err)}
+};
+
+$('test').onclick=async()=>{
+  const el=$('src'); if(!el.videoWidth)return; lock(true); abort=new AbortController(); prev=null;
+  try{await enhance((c,w,h)=>c.drawImage(el,0,0,w,h),el.videoWidth,el.videoHeight);o.hidden=false}catch(err){fail(err)}
+  lock(false);
+};
+
+$('go').onclick=async()=>{
+  const [W,H]=outSize($('src').videoWidth,$('src').videoHeight);
+  if((W*H>2100000||file.sec>60)&&!confirm('العملية ثقيلة وممكن تطول أو يقفل المتصفح. أنصحك تجرّب مقطع قصير أول. تكمل؟'))return;
+  lock(true); abort=new AbortController(); prev=null; conv=null;
+  $('run').hidden=false; $('done').hidden=true; o.hidden=false; $('bar').value=0; $('stat').textContent=''; $('stage').textContent='تجهيز الملف…';
+  let wake; try{wake=await navigator.wakeLock.request('screen')}catch{}
+  try{
+    const ext=$('fmt').value; let handle,target;
+    $('after').removeAttribute('src'); if(url)URL.revokeObjectURL(url);
+    try{const dir=await navigator.storage.getDirectory();handle=await dir.getFileHandle('out.'+ext,{create:true});target=new M.StreamTarget(await handle.createWritable(),{chunked:true})}
+    catch{handle=null;target=new M.BufferTarget()}
+    let count=0,start=0; const total=v('fps')?Math.round(file.sec*v('fps')):file.frames;
+    conv=await M.Conversion.init({
+      input:new M.Input({formats:M.ALL_FORMATS,source:new M.BlobSource(file)}),
+      output:new M.Output({format:ext==='mp4'?new M.Mp4OutputFormat():new M.WebMOutputFormat(),target}),
+      video:{forceTranscode:true,bitrate:v('mb')*1e6,frameRate:v('fps')||undefined,processedWidth:W,processedHeight:H,
+        process:async sample=>{
+          start||=performance.now();
+          await enhance((c,w,h)=>sample.draw(c,0,0,w,h),sample.displayWidth,sample.displayHeight);
+          const rate=++count/((performance.now()-start)/1000);
+          $('stage').textContent='تحسين وترميز الإطارات';
+          $('bar').value=count/total;
+          $('stat').textContent=`${Math.min(100,count/total*100).toFixed(1)}% — إطار ${count} من ${total} — ${rate.toFixed(2)} إطار/ث — باقي تقريباً ${Math.ceil(Math.max(0,total-count)/rate/60)} دقيقة`;
+          return o;
+        }}
+    });
+    if(abort.signal.aborted)throw Error('تم الإلغاء');
+    if(!conv.isValid||conv.discardedTracks.length)throw Error('جوالك ما يدعم هذه الصيغة أو الدقة أو ترميز الصوت: '+conv.discardedTracks.map(d=>d.reason).join(', '));
+    await conv.execute();
+    const blob=handle?await handle.getFile():new Blob([target.buffer],{type:'video/'+ext});
+    url=URL.createObjectURL(blob);
+    await new Promise((ok,no)=>{$('after').onloadedmetadata=ok;$('after').onerror=()=>no(Error('الملف الناتج ما يشتغل'));$('after').src=url});
+    $('dl').href=url; $('dl').download='enhanced.'+ext; $('done').hidden=false; $('run').hidden=true; clip();
+  }catch(err){fail(abort.signal.aborted?Error('تم الإلغاء'):err); if(!abort.signal.aborted)conv?.cancel().catch(()=>{})}
+  wake?.release(); lock(false);
+};
+$('stop').onclick=()=>{if(busy){abort.abort();conv?.cancel()}};
+
+const A=$('after'),B=$('before');
+const clip=()=>A.style.clipPath=`inset(0 0 0 ${v('split')}%)`;
+$('split').oninput=clip;
+$('play').onclick=()=>{if(A.paused){B.currentTime=A.currentTime;A.play();B.play()}else{A.pause();B.pause()}};
+A.ontimeupdate=()=>{if(Math.abs(A.currentTime-B.currentTime)>.12)B.currentTime=A.currentTime};
+A.onended=()=>B.pause();
+$('full').onclick=()=>$('cmp').requestFullscreen();
+$('wipe').onclick=async()=>{A.removeAttribute('src');URL.revokeObjectURL(url);$('done').hidden=true;try{const d=await navigator.storage.getDirectory();for(const e of['mp4','webm'])await d.removeEntry('out.'+e).catch(()=>{})}catch{}};
+</script></body></html>
