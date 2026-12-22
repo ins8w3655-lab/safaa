@@ -20,8 +20,8 @@ video{width:100%;max-height:60vh;border-radius:14px}summary{color:var(--mut);mar
 <section><label class="drop">＋ اختر مقطعك<input type="file" id="file" accept="video/*" hidden></label></section>
 <section id="setup" hidden>
 <div class="modes">
-<button data-m="nature"><b>🌿</b>مناظر طبيعية</button>
 <button data-m="people"><b>🧑</b>أشخاص</button>
+<button data-m="nature"><b>🌿</b>مناظر طبيعية</button>
 <button data-m="game"><b>🎮</b>قيم بلاي</button></div>
 <p>قوة التحسين</p><input type="range" id="power" min=".3" max="1.5" step=".05" value="1">
 <p>قبل ← اسحب → بعد</p><div id="cmp"><canvas id="pre"></canvas><canvas id="post"></canvas></div>
@@ -40,8 +40,8 @@ video{width:100%;max-height:60vh;border-radius:14px}summary{color:var(--mut);mar
 <script type="module">
 import * as M from 'https://cdn.jsdelivr.net/npm/mediabunny@1.45.0/+esm';
 const $=i=>document.getElementById(i), cv=()=>document.createElement('canvas');
-const P={nature:[.25,.75,.55,.4,.18,.15,0],people:[.55,.45,.22,.14,.08,.12,1],game:[.1,1,.85,.6,.14,.38,0]};
-let mode='nature',file,up,conv,url,stop=false;
+const P={nature:[.25,.75,.55,.4,.18,.15,0],people:[.25,.85,.42,.3,.12,.14,1],game:[.1,1,.85,.6,.14,.38,0]};
+let mode='people',file,up,conv,url,stop=false;
 const s=cv(), x=cv(), g=cv(), sc=s.getContext('2d');
 const gl=g.getContext('webgl',{preserveDrawingBuffer:true});
 const sh=(t,c)=>{const o=gl.createShader(t);gl.shaderSource(o,c);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
@@ -61,6 +61,7 @@ vec3 am=sqrt(clamp(min(mn,1.-mx)/max(mx,.001),0.,1.));
 vec3 q=-am/mix(8.,5.,sp);
 vec3 o=clamp((d+q*(n+s+e+w))/(1.+4.*q),0.,1.);
 o=mix(d,o,sp*(1.-skin*.6));
+o=clamp(o+clamp(L(d)-L((n+s+e+w)/4.),-.08,.08)*sp*.8*(1.-skin*.65),0.,1.);
 vec3 bl=(t(8.,0.)+t(-8.,0.)+t(0.,8.)+t(0.,-8.)+t(6.,6.)+t(-6.,6.)+t(6.,-6.)+t(-6.,-6.))/8.;
 o=clamp(o+clamp(L(c)-L(bl),-.15,.15)*cl*(1.-skin*.7),0.,1.);
 o+=lf*(1.-o)*(1.-o)*o*1.6;
@@ -96,7 +97,7 @@ const mc=cv(),mg=mc.getContext('webgl',{preserveDrawingBuffer:true}),lo=cv(),lc=
 let lastG,lastT;
 const mp=mg.createProgram();
 for(const[t,c]of[[35633,'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x+1.,1.-p.y)/2.;gl_Position=vec4(p,0,1);}'],
-[35632,'precision mediump float;varying vec2 v;uniform sampler2D A,B,F;uniform vec2 sz;void main(){vec3 f=texture2D(F,v).rgb;vec2 m=(f.rg*255.-128.)/sz;vec3 a=texture2D(A,v+m*.5).rgb,b=texture2D(B,v-m*.5).rgb;float bad=max(f.b,smoothstep(.15,.4,length(a-b)));gl_FragColor=vec4(mix(mix(a,b,.5),texture2D(B,v).rgb,bad),1.);}']]){const o=mg.createShader(t);mg.shaderSource(o,c);mg.compileShader(o);mg.attachShader(mp,o)}
+[35632,'precision mediump float;varying vec2 v;uniform sampler2D A,B,F;uniform vec2 sz;void main(){vec3 f=texture2D(F,v).rgb;vec2 m=(f.rg*255.-128.)/8./sz;vec3 a=texture2D(A,v+m*.5).rgb,b=texture2D(B,v-m*.5).rgb;float bad=max(f.b,smoothstep(.15,.4,length(a-b)));gl_FragColor=vec4(mix(mix(a,b,.5),texture2D(B,v).rgb,bad),1.);}']]){const o=mg.createShader(t);mg.shaderSource(o,c);mg.compileShader(o);mg.attachShader(mp,o)}
 mg.linkProgram(mp);mg.useProgram(mp);
 mg.bindBuffer(34962,mg.createBuffer());mg.bufferData(34962,new Float32Array([-1,-1,3,-1,-1,3]),35044);
 mg.enableVertexAttribArray(0);mg.vertexAttribPointer(0,2,5126,false,0,0);
@@ -111,14 +112,15 @@ function gray(){
 function between(A,B){
   const{w,h}=B,bw=w/8,bh=h/8,f=new Uint8Array(bw*bh*4);
   for(let by=0;by<bh;by++)for(let bx=0;bx<bw;bx++){
-    let best=1e9,sad=0,u=0,z=0;
-    for(let dy=-7;dy<=7;dy++)for(let dx=-7;dx<=7;dx++){
-      const X=bx*8+dx,Y=by*8+dy;if(X<0||Y<0||X>w-8||Y>h-8)continue;
-      let e=0;for(let j=0;j<8;j++){const p=(by*8+j)*w+bx*8,q=(Y+j)*w+X;for(let i=0;i<8;i++)e+=Math.abs(B.o[p+i]-A.o[q+i])}
-      const c=e+(Math.abs(dx)+Math.abs(dy))*32;if(c<best){best=c;sad=e;u=dx;z=dy}
-    }
-    f.set([128+u,128+z,sad>1600?255:0,255],(by*bw+bx)*4);
+    const cost=(dx,dy)=>{const X=bx*8+dx,Y=by*8+dy;if(X<0||Y<0||X>w-8||Y>h-8)return 1e9;
+      let e=0;for(let j=0;j<8;j++){const p=(by*8+j)*w+bx*8,q=(Y+j)*w+X;for(let i=0;i<8;i++)e+=Math.abs(B.o[p+i]-A.o[q+i])}return e};
+    let best=1e9,sad=1e9,u=0,z=0;
+    for(let dy=-7;dy<=7;dy++)for(let dx=-7;dx<=7;dx++){const e=cost(dx,dy),c=e+(Math.abs(dx)+Math.abs(dy))*32;if(c<best){best=c;sad=e;u=dx;z=dy}}
+    const sub=(l,r)=>l<1e9&&r<1e9&&l+r>2*sad?Math.max(-.5,Math.min(.5,(l-r)/(2*(l+r-2*sad)))):0;
+    f.set([128+(u+sub(cost(u-1,z),cost(u+1,z)))*8,128+(z+sub(cost(u,z-1),cost(u,z+1)))*8,sad>1600?255:0,255],(by*bw+bx)*4);
   }
+  const raw=f.slice();
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)for(let c=0;c<2;c++){const a=[];for(let j=-1;j<2;j++)for(let i=-1;i<2;i++)a.push(raw[(Math.min(bh-1,Math.max(0,y+j))*bw+Math.min(bw-1,Math.max(0,x+i)))*4+c]);f[(y*bw+x)*4+c]=a.sort((p,q)=>p-q)[4]}
   mc.width=g.width;mc.height=g.height;mg.viewport(0,0,mc.width,mc.height);
   mg.activeTexture(33984);mg.texImage2D(3553,0,6408,6408,5121,last);
   mg.activeTexture(33985);mg.texImage2D(3553,0,6408,6408,5121,g);
