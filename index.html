@@ -29,7 +29,7 @@ video{width:100%;max-height:60vh;border-radius:14px}summary{color:var(--mut);mar
 <p>اختر لقطة المعاينة</p><input type="range" id="seek" value="10" dir="ltr">
 <p><label><input type="checkbox" id="smooth" checked> سلاسة 60 فريم (يعوّض الفريمات المكررة)</label></p>
 <details><summary>خيارات إضافية</summary>
-<p>الدقة</p><select id="res"><option value="1080">1080p (مناسبة للتيك توك)</option><option value="2160">4K</option><option value="0">الأصلية</option></select>
+<p>الدقة</p><select id="res"><option value="1080">تلقائي (ما تصغّر مقطعك)</option><option value="-1080">1080p (أخف على الجوال)</option><option value="2160">4K</option><option value="0">الأصلية</option></select>
 <p><label><input type="checkbox" id="ai"> ذكاء اصطناعي (أبطأ بكثير، للمقاطع القصيرة)</label></p></details>
 <button class="main wide" id="go">حسّن المقطع ✨</button></section>
 <section id="run" hidden><p id="stat"></p><progress id="bar" max="1" value="0"></progress><button class="wide" id="stop">إلغاء</button></section>
@@ -40,7 +40,7 @@ video{width:100%;max-height:60vh;border-radius:14px}summary{color:var(--mut);mar
 <script type="module">
 import * as M from 'https://cdn.jsdelivr.net/npm/mediabunny@1.45.0/+esm';
 const $=i=>document.getElementById(i), cv=()=>document.createElement('canvas');
-const P={nature:[.3,.45,.3,.32,.12,.1,0],people:[.55,.28,.1,.14,.04,.05,1],game:[.1,1,.85,.6,.14,.38,0]};
+const P={nature:[.3,.45,.3,.32,.12,.1,0],people:[.45,.4,.18,.14,.04,0,1],game:[.1,1,.85,.6,.14,.38,0]};
 let mode='people',file,up,conv,url,stop=false;
 const s=cv(), x=cv(), g=cv(), sc=s.getContext('2d');
 const gl=g.getContext('webgl',{preserveDrawingBuffer:true});
@@ -75,7 +75,7 @@ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,5126,false,0,0);
 gl.bindTexture(3553,gl.createTexture());
 for(const [k,v] of [[10242,33071],[10243,33071],[10241,9729],[10240,9729]])gl.texParameteri(3553,k,v);
 const even=n=>Math.round(n/2)*2;
-const outSize=(w,h)=>{const r=+$('res').value,k=r?r/Math.min(w,h):1;return[even(w*k),even(h*k)]};
+const outSize=(w,h)=>{const r=+$('res').value,k=r>0?Math.max(1,r/Math.min(w,h)):r<0?Math.min(1,-r/Math.min(w,h)):1;return[even(w*k),even(h*k)]};
 
 async function enhance(draw,w,h,W,H,ai){
   if(s.width!==w||s.height!==h){s.width=w;s.height=h}
@@ -89,7 +89,7 @@ async function enhance(draw,w,h,W,H,ai){
   if(g.width!==W||g.height!==H){g.width=W;g.height=H}
   gl.viewport(0,0,W,H);gl.texImage2D(3553,0,6408,6408,5121,from);
   const q=P[mode],p=+$('power').value;
-  gl.uniform2f(gl.getUniformLocation(pr,'px'),1/w,1/h);
+  const z=Math.max(1,Math.min(w,h)/1080);gl.uniform2f(gl.getUniformLocation(pr,'px'),z/w,z/h);
   ['dn','sp','cl','vb','co','lf','sk'].forEach((n,i)=>gl.uniform1f(gl.getUniformLocation(pr,n),i==6?q[i]:Math.min(i<2?1:2,q[i]*p)));
   gl.drawArrays(4,0,3);
 }
@@ -180,7 +180,7 @@ $('go').onclick=async()=>{
         process:async m=>{if($('smooth').checked)return smooth(m,W,H,ai);await enhance(c=>m.draw(c,0,0,m.displayWidth,m.displayHeight),m.displayWidth,m.displayHeight,W,H,ai);return g}}
     });
     if(stop)throw Error('تم الإلغاء');
-    if(!conv.isValid||conv.discardedTracks.length)throw Error('جوالك ما يدعم هذي الدقة أو الصيغة، جرّب 1080p');
+    if(!conv.isValid||conv.discardedTracks.length)throw Error('جوالك ما يدعم هذي الدقة أو الصيغة، من الخيارات الإضافية اختر 1080p');
     conv.onProgress=p=>{$('bar').value=p;$('stat').textContent=`جاري التحسين ${Math.floor(p*100)}%`};
     await conv.execute();
     url=URL.createObjectURL(handle?await handle.getFile():new Blob([target.buffer],{type:'video/mp4'}));
