@@ -27,7 +27,7 @@ video{width:100%;max-height:60vh;border-radius:14px}summary{color:var(--mut);mar
 <p>قبل ← اسحب → بعد</p><div id="cmp"><canvas id="pre"></canvas><canvas id="post"></canvas></div>
 <input type="range" id="split" value="50" dir="ltr">
 <p>اختر لقطة المعاينة</p><input type="range" id="seek" value="10" dir="ltr">
-<p><label><input type="checkbox" id="smooth" checked> سلاسة 60 فريم (لمقاطع 24 و30)</label></p>
+<p><label><input type="checkbox" id="smooth" checked> سلاسة 60 فريم (يعوّض الفريمات المكررة)</label></p>
 <details><summary>خيارات إضافية</summary>
 <p>الدقة</p><select id="res"><option value="1080">1080p (مناسبة للتيك توك)</option><option value="2160">4K</option><option value="0">الأصلية</option></select>
 <p><label><input type="checkbox" id="ai"> ذكاء اصطناعي (أبطأ بكثير، للمقاطع القصيرة)</label></p></details>
@@ -40,7 +40,7 @@ video{width:100%;max-height:60vh;border-radius:14px}summary{color:var(--mut);mar
 <script type="module">
 import * as M from 'https://cdn.jsdelivr.net/npm/mediabunny@1.45.0/+esm';
 const $=i=>document.getElementById(i), cv=()=>document.createElement('canvas');
-const P={nature:[.25,.75,.55,.4,.18,.15,0],people:[.25,.85,.42,.3,.12,.14,1],game:[.1,1,.85,.6,.14,.38,0]};
+const P={nature:[.3,.45,.3,.32,.12,.1,0],people:[.55,.28,.1,.14,.04,.05,1],game:[.1,1,.85,.6,.14,.38,0]};
 let mode='people',file,up,conv,url,stop=false;
 const s=cv(), x=cv(), g=cv(), sc=s.getContext('2d');
 const gl=g.getContext('webgl',{preserveDrawingBuffer:true});
@@ -61,7 +61,7 @@ vec3 am=sqrt(clamp(min(mn,1.-mx)/max(mx,.001),0.,1.));
 vec3 q=-am/mix(8.,5.,sp);
 vec3 o=clamp((d+q*(n+s+e+w))/(1.+4.*q),0.,1.);
 o=mix(d,o,sp*(1.-skin*.6));
-o=clamp(o+clamp(L(d)-L((n+s+e+w)/4.),-.08,.08)*sp*.8*(1.-skin*.65),0.,1.);
+o=clamp(o,mn,mx);
 vec3 bl=(t(8.,0.)+t(-8.,0.)+t(0.,8.)+t(0.,-8.)+t(6.,6.)+t(-6.,6.)+t(6.,-6.)+t(-6.,-6.))/8.;
 o=clamp(o+clamp(L(c)-L(bl),-.15,.15)*cl*(1.-skin*.7),0.,1.);
 o+=lf*(1.-o)*(1.-o)*o*1.6;
@@ -94,15 +94,15 @@ async function enhance(draw,w,h,W,H,ai){
   gl.drawArrays(4,0,3);
 }
 const mc=cv(),mg=mc.getContext('webgl',{preserveDrawingBuffer:true}),lo=cv(),lc=lo.getContext('2d',{willReadFrequently:true}),last=cv();
-let lastG,lastT;
+let prev,next=0;const raw=cv(),rc=raw.getContext('2d');
 const mp=mg.createProgram();
 for(const[t,c]of[[35633,'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x+1.,1.-p.y)/2.;gl_Position=vec4(p,0,1);}'],
-[35632,'precision mediump float;varying vec2 v;uniform sampler2D A,B,F;uniform vec2 sz;void main(){vec3 f=texture2D(F,v).rgb;vec2 m=(f.rg*255.-128.)/8./sz;vec3 a=texture2D(A,v+m*.5).rgb,b=texture2D(B,v-m*.5).rgb;float bad=max(f.b,smoothstep(.15,.4,length(a-b)));gl_FragColor=vec4(mix(mix(a,b,.5),texture2D(B,v).rgb,bad),1.);}']]){const o=mg.createShader(t);mg.shaderSource(o,c);mg.compileShader(o);mg.attachShader(mp,o)}
+[35632,'precision mediump float;varying vec2 v;uniform sampler2D A,B,F;uniform vec2 sz;uniform float t;void main(){vec3 f=texture2D(F,v).rgb;vec2 m=(f.rg*255.-128.)/8./sz;vec3 a=texture2D(A,v+m*t).rgb,b=texture2D(B,v-m*(1.-t)).rgb;float bad=max(f.b,smoothstep(.15,.4,length(a-b)));gl_FragColor=vec4(mix(mix(a,b,t),t<.5?texture2D(A,v).rgb:texture2D(B,v).rgb,bad),1.);}']]){const o=mg.createShader(t);mg.shaderSource(o,c);mg.compileShader(o);mg.attachShader(mp,o)}
 mg.linkProgram(mp);mg.useProgram(mp);
 mg.bindBuffer(34962,mg.createBuffer());mg.bufferData(34962,new Float32Array([-1,-1,3,-1,-1,3]),35044);
 mg.enableVertexAttribArray(0);mg.vertexAttribPointer(0,2,5126,false,0,0);
 ['A','B','F'].forEach((n,i)=>{mg.activeTexture(33984+i);mg.bindTexture(3553,mg.createTexture());for(const[k,v]of[[10242,33071],[10243,33071],[10241,9729],[10240,9729]])mg.texParameteri(3553,k,v);mg.uniform1i(mg.getUniformLocation(mp,n),i)});
-function gray(){
+function gray(g){
   const r=Math.min(1,144/Math.min(g.width,g.height)),w=Math.round(g.width*r/8)*8,h=Math.round(g.height*r/8)*8;
   lo.width=w;lo.height=h;lc.drawImage(g,0,0,w,h);
   const d=lc.getImageData(0,0,w,h).data,o=new Uint8Array(w*h);
@@ -125,15 +125,27 @@ function between(A,B){
   mg.activeTexture(33984);mg.texImage2D(3553,0,6408,6408,5121,last);
   mg.activeTexture(33985);mg.texImage2D(3553,0,6408,6408,5121,g);
   mg.activeTexture(33986);mg.texImage2D(3553,0,6408,bw,bh,0,6408,5121,f);
-  mg.uniform2f(mg.getUniformLocation(mp,'sz'),w,h);mg.drawArrays(4,0,3);
+  mg.uniform2f(mg.getUniformLocation(mp,'sz'),w,h);
 }
-function smooth(m){
-  if(!$('smooth').checked||!(m.duration>1/45))return g;
-  const cur=gray(),d=m.duration/2,out=[];
-  if(lastG){between(lastG,cur);out.push(new M.VideoSample(mc,{timestamp:(lastT+m.timestamp)/2,duration:d}))}
-  out.push(new M.VideoSample(g,{timestamp:m.timestamp,duration:d}));
-  last.width=g.width;last.height=g.height;last.getContext('2d').drawImage(g,0,0);
-  lastG=cur;lastT=m.timestamp;return out;
+function same(a,b){
+  for(let y=0;y<a.h;y+=8)for(let x=0;x<a.w;x+=8){let e=0;for(let j=0;j<8;j++)for(let i=(y+j)*a.w+x,n=i+8;i<n;i++)e+=Math.abs(a.o[i]-b.o[i]);if(e>192)return false}
+  return true;
+}
+async function smooth(m,W,H,ai){
+  const w=m.displayWidth,h=m.displayHeight,out=[],now=m.timestamp;
+  raw.width=w;raw.height=h;m.draw(rc,0,0,w,h);
+  const G=gray(raw),add=(c,at)=>out.push(new M.VideoSample(c,{timestamp:at,duration:1/60}));
+  if(!prev||now-prev.t>.1||!same(prev.G,G)){
+    await enhance(c=>c.drawImage(raw,0,0),w,h,W,H,ai);
+    if(prev){
+      between(prev.G,G);
+      for(;next<now-.001;next+=1/60){mg.uniform1f(mg.getUniformLocation(mp,'t'),Math.max(0,(next-prev.t)/(now-prev.t)));mg.drawArrays(4,0,3);add(mc,next)}
+    }else next=now;
+    last.width=g.width;last.height=g.height;last.getContext('2d').drawImage(g,0,0);
+    prev={G,t:now};
+  }
+  if(now+m.duration>=el.duration-.02)for(;next<now+m.duration-.001;next+=1/60)add(last,next);
+  return out.length?out:null;
 }
 const el=$('src');
 const clip=()=>$('post').style.clipPath=`inset(0 0 0 ${$('split').value}%)`;
@@ -153,7 +165,7 @@ document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>pick(b.dataset.m)
 $('file').onchange=e=>{file=e.target.files[0];if(!file)return;$('done').hidden=$('run').hidden=true;el.src=URL.createObjectURL(file)};
 $('stop').onclick=()=>{stop=true;conv?.cancel()};
 $('go').onclick=async()=>{
-  stop=false;lastG=null;$('go').disabled=$('file').disabled=true;$('run').hidden=false;$('done').hidden=true;$('bar').value=0;$('stat').textContent='جاري التجهيز…';
+  stop=false;prev=null;$('go').disabled=$('file').disabled=true;$('run').hidden=false;$('done').hidden=true;$('bar').value=0;$('stat').textContent='جاري التجهيز…';
   let lock;try{lock=await navigator.wakeLock.request('screen')}catch{}
   try{
     const [W,H]=outSize(el.videoWidth,el.videoHeight),ai=$('ai').checked;
@@ -165,7 +177,7 @@ $('go').onclick=async()=>{
       input:new M.Input({formats:M.ALL_FORMATS,source:new M.BlobSource(file)}),
       output:new M.Output({format:new M.Mp4OutputFormat(),target}),
       video:{forceTranscode:true,bitrate:W*H>3e6?40e6:18e6,processedWidth:W,processedHeight:H,
-        process:async m=>{await enhance(c=>m.draw(c,0,0,m.displayWidth,m.displayHeight),m.displayWidth,m.displayHeight,W,H,ai);return smooth(m)}}
+        process:async m=>{if($('smooth').checked)return smooth(m,W,H,ai);await enhance(c=>m.draw(c,0,0,m.displayWidth,m.displayHeight),m.displayWidth,m.displayHeight,W,H,ai);return g}}
     });
     if(stop)throw Error('تم الإلغاء');
     if(!conv.isValid||conv.discardedTracks.length)throw Error('جوالك ما يدعم هذي الدقة أو الصيغة، جرّب 1080p');
