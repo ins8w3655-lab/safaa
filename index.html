@@ -25,11 +25,11 @@ async function run(seconds){
  let lock;
  try{
   if(!window.VideoEncoder)throw Error('متصفحك لا يدعم تصدير الفيديو. استخدم Chrome حديثاً.');
-  await need('tf','@tensorflow/tfjs@4.22.0/dist/tf.min.js');
-  await need('ESRGANSlim2x','@upscalerjs/esrgan-slim@1.0.0/dist/umd/2x.min.js');
+  await need('tf','@tensorflow/tfjs@4.11.0/dist/tf.min.js');
+  await need('ESRGANSlim','@upscalerjs/esrgan-slim@1.0.0');
   await need('Upscaler','upscaler@1.0.0/dist/browser/umd/upscaler.min.js');
   M??=await import('https://cdn.jsdelivr.net/npm/mediabunny@1.46.0/+esm');
-  up??=new Upscaler({model:ESRGANSlim2x});
+  up??=new Upscaler({model:ESRGANSlim.x2});
   lock=await navigator.wakeLock?.request('screen').catch(()=>null);
   const w=$('a').videoWidth,h=$('a').videoHeight,k=+$('res').value/Math.min(w,h),W=Math.round(w*k/2)*2,H=Math.round(h*k/2)*2;
   const src=canvas(),dst=canvas(),tile=canvas(),big=canvas();src.width=w;src.height=h;dst.width=W;dst.height=H;
