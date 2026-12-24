@@ -5,7 +5,7 @@ button,.btn{background:#d4af6a;color:#111;font-weight:700;display:inline-block;t
 <h1>OMNI VIDEO AI</h1><p>تحسين الفيديو بشبكة عصبية داخل جهازك. مجاني، وفيديوك لا يُرفع لأي خادم.</p>
 <label class="box">اختر الفيديو<br><input id="file" type="file" accept="video/*"></label><p id="info"></p>
 <select id="res"><option value="1080">1080p (أسرع)</option><option value="1440">1440p</option><option value="2160">4K (بطيء جداً)</option></select><br>
-<button id="test" disabled>جرّب ثانيتين أولاً</button><button id="go" disabled>ابدأ تحسين الفيديو</button><button id="stop" hidden>إلغاء</button>
+<button id="test" disabled>جرّب أول 5 ثوانٍ</button><button id="go" disabled>ابدأ تحسين الفيديو</button><button id="stop" hidden>إلغاء</button>
 <progress id="bar" max="1" value="0" hidden></progress><p id="msg" aria-live="polite"></p>
 <div id="result" hidden><p>الأصلي</p><video id="a" muted playsinline></video><p>المحسّن</p><video id="b" controls playsinline></video>
 <a class="btn" id="dl" download="omni.mp4">تحميل للجهاز</a><button id="share">مشاركة إلى تطبيق TikTok</button>
@@ -58,7 +58,7 @@ async function run(seconds){
  }catch(e){$('msg').textContent='لم تكتمل المعالجة: '+e.message}
  lock?.release();$('stop').hidden=$('bar').hidden=true;$('go').disabled=$('test').disabled=$('file').disabled=false;
 }
-$('go').onclick=()=>run();$('test').onclick=()=>run(2);$('stop').onclick=()=>conv.cancel();
+$('go').onclick=()=>run();$('test').onclick=()=>run(5);$('stop').onclick=()=>conv.cancel();
 $('share').onclick=()=>navigator.share({files:[out]}).catch(()=>{});
 $('tt').onclick=()=>$('dl').click();
 const a=$('a'),b=$('b');b.onplay=()=>a.play();b.onpause=()=>a.pause();b.onseeking=b.onplaying=()=>a.currentTime=b.currentTime;
