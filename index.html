@@ -10,12 +10,14 @@ button,.btn{background:#d4af6a;color:#111;font-weight:700;display:inline-block;t
 <div id="result" hidden><p>الأصلي</p><video id="a" muted playsinline></video><p>المحسّن</p><video id="b" controls playsinline></video>
 <a class="btn" id="dl" download="omni.mp4">تحميل للجهاز</a><button id="share">مشاركة إلى تطبيق TikTok</button>
 <a class="btn" id="tt" target="_blank" rel="noopener" href="https://www.tiktok.com/tiktokstudio/upload?from=creator_center&tab=video&from_seo_redirect=1">تحميل وفتح TikTok Studio</a></div>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@upscalerjs/esrgan-slim@1.0.0/dist/umd/2x.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/upscaler@1.0.0/dist/browser/umd/upscaler.min.js"></script>
 <script type="module">
 const $=x=>document.getElementById(x), canvas=()=>document.createElement('canvas');
 let file,out,conv,M,up;
+const load=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
+async function need(name,path){
+ for(const cdn of ['https://cdn.jsdelivr.net/npm/','https://unpkg.com/']){if(window[name])return;try{await load(cdn+path)}catch{}}
+ if(!window[name])throw Error('تعذر تحميل الملف '+path);
+}
 $('file').onchange=e=>{file=e.target.files[0];if(!file)return;$('result').hidden=true;$('a').src=URL.createObjectURL(file);
 $('a').onloadedmetadata=()=>{$('info').textContent=`${file.name} · ${$('a').videoWidth}×${$('a').videoHeight} · ${$('a').duration.toFixed(1)} ثانية · ${(file.size/1e6).toFixed(1)} م.ب`;$('go').disabled=$('test').disabled=false}};
 async function run(seconds){
@@ -23,7 +25,9 @@ async function run(seconds){
  let lock;
  try{
   if(!window.VideoEncoder)throw Error('متصفحك لا يدعم تصدير الفيديو. استخدم Chrome حديثاً.');
-  if(!window.Upscaler||!window.ESRGANSlim2x)throw Error('تعذر تحميل نموذج الذكاء الاصطناعي');
+  await need('tf','@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+  await need('ESRGANSlim2x','@upscalerjs/esrgan-slim@1.0.0/dist/umd/2x.min.js');
+  await need('Upscaler','upscaler@1.0.0/dist/browser/umd/upscaler.min.js');
   M??=await import('https://cdn.jsdelivr.net/npm/mediabunny@1.46.0/+esm');
   up??=new Upscaler({model:ESRGANSlim2x});
   lock=await navigator.wakeLock?.request('screen').catch(()=>null);
